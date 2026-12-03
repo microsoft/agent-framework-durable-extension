@@ -239,6 +239,31 @@ using IHost app = FunctionsApplication
 app.Run();
 ```
 
+### Workflow endpoint and function names
+
+`ConfigureDurableWorkflows` generates the following functions for each workflow registered with
+`AddWorkflow`. The workflow name is the `Name` of the `Workflow` instance.
+
+| Endpoint | Generated function name | HTTP route |
+| --- | --- | --- |
+| Orchestration | `dafx-{name}` | n/a |
+| Run | `http-{name}` | `POST /api/workflows/{name}/run` |
+| Status (`enableStatusEndpoint: true`) | `http-{name}-status` | `GET /api/workflows/{name}/status/{runId}` |
+| Respond (workflows with `RequestPort` nodes) | `http-{name}-respond` | `POST /api/workflows/{name}/respond/{runId}` |
+| MCP tool (`enableMcpToolTrigger: true`) | `mcptool-{name}` | n/a |
+
+When a request arrives, the workflow is resolved by removing only the leading `http-` prefix (and, for the
+status and respond endpoints, only the trailing `-status` or `-respond` suffix) from the function name.
+Any other occurrence of `http-`, `-status`, or `-respond` is part of the workflow name, so workflows such as
+`orders-http-sync` and `orders-sync` can be hosted side by side and each endpoint starts its own workflow.
+
+Workflow names are compared case-insensitively. At startup, the workflow function metadata transformer
+validates every generated name and fails with an `InvalidOperationException` that names both workflows when
+two endpoints would produce the same function name. For example, registering workflow `orders` with
+`enableStatusEndpoint: true` together with a workflow named `orders-status` is rejected, because both would
+generate `http-orders-status`. Rename one of the workflows to resolve the conflict. Workflow names that also
+collide with agent entity, activity, or agent HTTP function names are rejected in the same way.
+
 ## Feedback & Contributing
 
 We welcome feedback and contributions in [our GitHub repo](https://github.com/microsoft/agent-framework-durable-extension).

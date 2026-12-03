@@ -416,6 +416,47 @@ public sealed class FunctionsDurableConfigurationCompositionTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ConfigureDurableWorkflows_StatusEndpointNameCollision_ThrowsInvalidOperationException(bool statusWorkflowFirst)
+    {
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+            GenerateFunctionNames(builder => builder.ConfigureDurableWorkflows(workflows =>
+            {
+                if (statusWorkflowFirst)
+                {
+                    workflows.AddWorkflow(BuildWorkflow("orders"), enableStatusEndpoint: true);
+                    workflows.AddWorkflow(BuildWorkflow("orders-status"));
+                }
+                else
+                {
+                    workflows.AddWorkflow(BuildWorkflow("orders-status"));
+                    workflows.AddWorkflow(BuildWorkflow("orders"), enableStatusEndpoint: true);
+                }
+            })));
+
+        Assert.Contains("'http-orders-status'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("'orders'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("'orders-status'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConfigureDurableWorkflows_NamesContainingHttpPrefix_GenerateDistinctFunctions()
+    {
+        List<string> functionNames = GenerateFunctionNames(builder => builder.ConfigureDurableWorkflows(workflows =>
+        {
+            workflows.AddWorkflow(BuildWorkflow("orders-http-sync"), enableStatusEndpoint: true, enableMcpToolTrigger: true);
+            workflows.AddWorkflow(BuildWorkflow("orders-sync"), enableStatusEndpoint: true, enableMcpToolTrigger: true);
+        }));
+
+        AssertNoDuplicates(functionNames);
+        Assert.Contains("http-orders-http-sync", functionNames);
+        Assert.Contains("http-orders-sync", functionNames);
+        Assert.Contains("dafx-orders-http-sync", functionNames);
+        Assert.Contains("dafx-orders-sync", functionNames);
+    }
+
     private static void AssertNoDuplicates(List<string> functionNames)
     {
         string[] duplicates = [.. functionNames

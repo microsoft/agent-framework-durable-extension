@@ -66,6 +66,8 @@ internal sealed class DurableWorkflowsFunctionMetadataTransformer : IFunctionMet
         }
 
         DurableWorkflowOptions workflowOptions = this._options.Workflows;
+        this.ValidateWorkflowFunctionNames(workflowOptions);
+
         foreach (var workflow in workflowOptions.Workflows)
         {
             string httpFunctionName = $"{BuiltInFunctions.HttpPrefix}{workflow.Key}";
@@ -184,6 +186,63 @@ internal sealed class DurableWorkflowsFunctionMetadataTransformer : IFunctionMet
         }
 
         this._logger.LogTransformationComplete(original.Count - initialCount, original.Count);
+    }
+
+    /// <summary>
+    /// Validates that every workflow endpoint function name is unique across all workflows and maps back to
+    /// exactly the workflow that generated it, so that each HTTP or MCP endpoint resolves unambiguously.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when two workflow endpoints generate the same function name (for example, workflow <c>orders</c>
+    /// with a status endpoint and a workflow named <c>orders-status</c>), or when a generated function name
+    /// does not resolve back to its workflow.
+    /// </exception>
+    private void ValidateWorkflowFunctionNames(DurableWorkflowOptions workflowOptions)
+    {
+        Dictionary<string, (string WorkflowName, string Endpoint)> endpoints = new(StringComparer.OrdinalIgnoreCase);
+
+        void Register(string functionName, string workflowName, string endpoint, string? suffix)
+        {
+            if (endpoints.TryGetValue(functionName, out (string WorkflowName, string Endpoint) existing))
+            {
+                throw new InvalidOperationException(
+                    $"The {existing.Endpoint} endpoint of workflow '{existing.WorkflowName}' and the {endpoint} endpoint of workflow '{workflowName}' " +
+                    $"both generate function name '{functionName}'. Rename one of the workflows so that each endpoint has a unique function name.");
+            }
+
+            if (suffix is not null)
+            {
+                string resolvedName = BuiltInFunctions.GetWorkflowName(functionName, suffix);
+                if (!string.Equals(resolvedName, workflowName, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        $"The {endpoint} endpoint function name '{functionName}' resolves to workflow '{resolvedName}' instead of workflow '{workflowName}'.");
+                }
+            }
+
+            endpoints[functionName] = (workflowName, endpoint);
+        }
+
+        foreach (KeyValuePair<string, Workflow> workflow in workflowOptions.Workflows)
+        {
+            string name = workflow.Key;
+            Register($"{BuiltInFunctions.HttpPrefix}{name}", name, "run", string.Empty);
+
+            if (this._options.IsStatusEndpointEnabled(name))
+            {
+                Register($"{BuiltInFunctions.HttpPrefix}{name}{BuiltInFunctions.StatusFunctionSuffix}", name, "status", BuiltInFunctions.StatusFunctionSuffix);
+            }
+
+            if (workflow.Value.ReflectExecutors().Values.Any(b => b is RequestPortBinding))
+            {
+                Register($"{BuiltInFunctions.HttpPrefix}{name}{BuiltInFunctions.RespondFunctionSuffix}", name, "respond", BuiltInFunctions.RespondFunctionSuffix);
+            }
+
+            if (this._options.IsMcpToolTriggerEnabled(name))
+            {
+                Register($"{BuiltInFunctions.McpToolPrefix}{name}", name, "MCP tool", suffix: null);
+            }
+        }
     }
 
     private static void AddIfNew(

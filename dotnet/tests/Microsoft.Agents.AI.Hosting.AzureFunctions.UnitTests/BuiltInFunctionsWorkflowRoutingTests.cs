@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft. All rights reserved.
+// Copyright (c) Microsoft. All rights reserved.
 
 using System.Collections.Specialized;
 using System.Net;
@@ -6,6 +6,7 @@ using System.Text.Json;
 using Azure.Core.Serialization;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
+using Microsoft.DurableTask;
 using Microsoft.DurableTask.Client;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -380,6 +381,62 @@ public sealed class BuiltInFunctionsWorkflowRoutingTests
             Assert.Equal("Workflow input cannot be empty.", GetResponseBody(response));
             AssertTextContentType(response);
         }
+    }
+
+    [Theory]
+    [InlineData("http-orders-http-sync", "dafx-orders-http-sync")]
+    [InlineData("http-orders-sync", "dafx-orders-sync")]
+    [InlineData("http-http-orders", "dafx-http-orders")]
+    public async Task RunWorkflowOrchestrationHttpTriggerAsync_StripsOnlyLeadingHttpPrefixAsync(
+        string functionName,
+        string expectedOrchestrationName)
+    {
+        (HttpRequestData request, _, FunctionContext context) =
+            CreateCompletionRequest(CancellationToken.None, "text/plain");
+        Mock.Get(request).SetupGet(r => r.Body).Returns(new MemoryStream("input"u8.ToArray()));
+        Mock.Get(request).SetupGet(r => r.Query).Returns(new NameValueCollection());
+        Mock.Get(request).SetupGet(r => r.Url).Returns(new Uri("http://localhost/api/workflows/test/run"));
+        Mock<FunctionDefinition> functionDefinition = new();
+        functionDefinition.SetupGet(d => d.Name).Returns(functionName);
+        Mock.Get(context).SetupGet(c => c.FunctionDefinition).Returns(functionDefinition.Object);
+
+        string? scheduledName = null;
+        Mock<DurableTaskClient> client = new("test");
+        client
+            .Setup(c => c.ScheduleNewOrchestrationInstanceAsync(
+                It.IsAny<TaskName>(),
+                It.IsAny<object?>(),
+                It.IsAny<StartOrchestrationOptions?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<TaskName, object?, StartOrchestrationOptions?, CancellationToken>(
+                (name, _, _, _) => scheduledName = name.Name)
+            .ReturnsAsync("run-1");
+
+        await BuiltInFunctions.RunWorkflowOrchestrationHttpTriggerAsync(request, client.Object, context);
+
+        Assert.Equal(expectedOrchestrationName, scheduledName);
+    }
+
+    [Theory]
+    [InlineData("http-orders-http-sync", "", "orders-http-sync")]
+    [InlineData("http-orders-http-sync-status", "-status", "orders-http-sync")]
+    [InlineData("http-orders-status-status", "-status", "orders-status")]
+    [InlineData("http-http--respond-respond", "-respond", "http--respond")]
+    public void GetWorkflowName_PreservesPrefixAndSuffixInsideWorkflowName(
+        string functionName,
+        string suffix,
+        string expectedWorkflowName)
+    {
+        Assert.Equal(expectedWorkflowName, BuiltInFunctions.GetWorkflowName(functionName, suffix));
+    }
+
+    [Theory]
+    [InlineData("http-", "")]
+    [InlineData("http--status", "-status")]
+    public void GetWorkflowName_ThrowsForEmptyWorkflowName(string functionName, string suffix)
+    {
+        Assert.Throws<InvalidOperationException>(() => BuiltInFunctions.GetWorkflowName(functionName, suffix));
+        Assert.False(BuiltInFunctions.IsOrchestrationOwnedByWorkflow("dafx-x", functionName, suffix));
     }
 
     [Fact]

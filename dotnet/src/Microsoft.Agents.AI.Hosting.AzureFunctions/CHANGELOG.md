@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fixed workflow name resolution for the workflow run HTTP endpoint so that only the leading `http-` prefix is removed from the function name; workflows whose names contain `http-` (for example `orders-http-sync`) now start their own orchestration instead of one with the prefix removed from the middle of the name. Workflow endpoint function names are now validated at startup, and two workflows whose run, status, respond, or MCP tool endpoints would generate the same function name (for example `orders` with a status endpoint and `orders-status`) fail with an error that names both workflows
+
 ## v1.16.0
 
 - General Availability release of `Microsoft.Agents.AI.Hosting.AzureFunctions` `1.16.0`

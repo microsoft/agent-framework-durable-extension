@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft. All rights reserved.
+// Copyright (c) Microsoft. All rights reserved.
 
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -95,7 +95,7 @@ internal static class BuiltInFunctions
 
     /// <summary>
     /// Starts a workflow orchestration in response to an HTTP request.
-    /// The workflow name is derived from the function name by stripping the <see cref="HttpPrefix"/>.
+    /// The workflow name is derived from the function name by stripping the leading <see cref="HttpPrefix"/>.
     /// Callers can optionally provide a custom run ID via the <c>runId</c> query string parameter
     /// (e.g., <c>/api/workflows/MyWorkflow/run?runId=my-id</c>). If not provided, one is auto-generated.
     /// </summary>
@@ -104,7 +104,7 @@ internal static class BuiltInFunctions
         [DurableClient] DurableTaskClient client,
         FunctionContext context)
     {
-        string workflowName = context.FunctionDefinition.Name.Replace(HttpPrefix, string.Empty);
+        string workflowName = GetWorkflowName(context.FunctionDefinition.Name, string.Empty);
         string orchestrationFunctionName = WorkflowNamingHelper.ToOrchestrationFunctionName(workflowName);
         string? inputMessage = await req.ReadAsStringAsync();
 
@@ -1298,12 +1298,15 @@ internal static class BuiltInFunctions
 
     /// <summary>
     /// Extracts the workflow name from the function definition name by stripping the
-    /// <see cref="HttpPrefix"/> and the given suffix (e.g., "-status" or "-respond").
+    /// leading <see cref="HttpPrefix"/> and the given trailing suffix (e.g., "-status" or "-respond",
+    /// or an empty string for the run endpoint). Occurrences of the prefix or suffix elsewhere in the
+    /// name are part of the workflow name and are preserved.
     /// </summary>
     internal static string GetWorkflowName(string functionName, string suffix)
     {
         if (!functionName.StartsWith(HttpPrefix, StringComparison.Ordinal) ||
-            !functionName.EndsWith(suffix, StringComparison.Ordinal))
+            !functionName.EndsWith(suffix, StringComparison.Ordinal) ||
+            functionName.Length <= HttpPrefix.Length + suffix.Length)
         {
             throw new InvalidOperationException(
                 $"Built-in HTTP trigger function name '{functionName}' does not match the expected pattern '{HttpPrefix}<workflowName>{suffix}'.");
@@ -1319,7 +1322,8 @@ internal static class BuiltInFunctions
     internal static bool IsOrchestrationOwnedByWorkflow(string orchestrationName, string functionName, string suffix)
     {
         if (!functionName.StartsWith(HttpPrefix, StringComparison.Ordinal) ||
-            !functionName.EndsWith(suffix, StringComparison.Ordinal))
+            !functionName.EndsWith(suffix, StringComparison.Ordinal) ||
+            functionName.Length <= HttpPrefix.Length + suffix.Length)
         {
             return false;
         }
