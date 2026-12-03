@@ -421,7 +421,7 @@ public sealed class BuiltInFunctionsWorkflowRoutingTests
     [InlineData("http-orders-http-sync", "", "orders-http-sync")]
     [InlineData("http-orders-http-sync-status", "-status", "orders-http-sync")]
     [InlineData("http-orders-status-status", "-status", "orders-status")]
-    [InlineData("http-http--respond-respond", "-respond", "http--respond")]
+    [InlineData("http-order-respond-flow-respond", "-respond", "order-respond-flow")]
     public void GetWorkflowName_PreservesPrefixAndSuffixInsideWorkflowName(
         string functionName,
         string suffix,

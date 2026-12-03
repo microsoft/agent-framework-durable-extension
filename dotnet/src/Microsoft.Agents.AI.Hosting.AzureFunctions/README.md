@@ -257,12 +257,12 @@ status and respond endpoints, only the trailing `-status` or `-respond` suffix) 
 Any other occurrence of `http-`, `-status`, or `-respond` is part of the workflow name, so workflows such as
 `orders-http-sync` and `orders-sync` can be hosted side by side and each endpoint starts its own workflow.
 
-Workflow names are compared case-insensitively. At startup, the workflow function metadata transformer
-validates every generated name and fails with an `InvalidOperationException` that names both workflows when
-two endpoints would produce the same function name. For example, registering workflow `orders` with
-`enableStatusEndpoint: true` together with a workflow named `orders-status` is rejected, because both would
-generate `http-orders-status`. Rename one of the workflows to resolve the conflict. Workflow names that also
-collide with agent entity, activity, or agent HTTP function names are rejected in the same way.
+Workflow names are compared case-insensitively. Two workflow endpoints that would produce the same function
+name are rejected at startup with an `InvalidOperationException` that names both workflows. For example,
+registering workflow `orders` with `enableStatusEndpoint: true` together with a workflow named `orders-status`
+is rejected, because both would generate `http-orders-status`. Rename one of the workflows to resolve the
+conflict. Workflow names that collide with agent entity, activity, or agent HTTP function names are also
+rejected at startup.
 
 ## Feedback & Contributing
 
