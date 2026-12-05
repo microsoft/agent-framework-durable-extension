@@ -84,13 +84,16 @@ internal static class WorkflowAnalyzer
     /// <param name="executorId">The unique identifier of the executor.</param>
     /// <param name="binding">The executor binding containing type and configuration information.</param>
     /// <returns>A new <see cref="WorkflowExecutorInfo"/> instance with extracted metadata.</returns>
-    private static WorkflowExecutorInfo CreateExecutorInfo(string executorId, ExecutorBinding binding)
+    internal static WorkflowExecutorInfo CreateExecutorInfo(string executorId, ExecutorBinding binding)
     {
         bool isAgentic = IsAgentExecutorType(binding.ExecutorType);
         RequestPort? requestPort = (binding is RequestPortBinding rpb) ? rpb.Port : null;
         Workflow? subWorkflow = (binding is SubworkflowBinding swb) ? swb.WorkflowInstance : null;
 
-        return new WorkflowExecutorInfo(executorId, isAgentic, requestPort, subWorkflow);
+        // Workflow IDs can sanitize the name, but registration uses the original name.
+        string? agentName = isAgentic ? (binding.RawValue as AIAgent)?.Name : null;
+
+        return new WorkflowExecutorInfo(executorId, isAgentic, requestPort, subWorkflow, agentName);
     }
 
     /// <summary>

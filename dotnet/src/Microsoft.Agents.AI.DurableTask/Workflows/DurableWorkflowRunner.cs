@@ -706,11 +706,7 @@ internal sealed class DurableWorkflowRunner
             throw new InvalidOperationException($"Executor '{executorId}' not found in workflow bindings.");
         }
 
-        bool isAgentic = WorkflowAnalyzer.IsAgentExecutorType(binding.ExecutorType);
-        RequestPort? requestPort = (binding is RequestPortBinding rpb) ? rpb.Port : null;
-        Workflow? subWorkflow = (binding is SubworkflowBinding swb) ? swb.WorkflowInstance : null;
-
-        return new WorkflowExecutorInfo(executorId, isAgentic, requestPort, subWorkflow);
+        return WorkflowAnalyzer.CreateExecutorInfo(executorId, binding);
     }
 
     /// <summary>

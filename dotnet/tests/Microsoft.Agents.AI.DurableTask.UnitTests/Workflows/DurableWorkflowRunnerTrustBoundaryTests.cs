@@ -5,6 +5,7 @@ using Microsoft.Agents.AI.DurableTask.Workflows;
 using Microsoft.Agents.AI.Workflows;
 using Microsoft.DurableTask;
 using Microsoft.DurableTask.Client;
+using Microsoft.DurableTask.Entities;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -13,6 +14,27 @@ namespace Microsoft.Agents.AI.DurableTask.UnitTests.Workflows;
 public sealed class DurableWorkflowRunnerTrustBoundaryTests
 {
     private const string WorkflowName = "BoundaryWorkflow";
+
+    [Theory]
+    [InlineData("weather-assessor")]
+    [InlineData("weather_assessor")]
+    public async Task RunWorkflowOrchestrationAsync_UsesRegisteredAgentNameAsync(string agentName)
+    {
+        Mock<AIAgent> agent = new();
+        agent.SetupGet(a => a.Name).Returns(agentName);
+        Mock<AIAgent> next = new();
+        next.SetupGet(a => a.Name).Returns("planner");
+        Workflow workflow = new WorkflowBuilder(agent.Object).WithName(WorkflowName)
+            .AddEdge(agent.Object, next.Object).Build();
+        Mock<TaskOrchestrationContext> context = WorkflowExecutionTestHelper.CreateAgentContext("response");
+
+        DurableWorkflowResult result = await RunAsync(context, workflow);
+
+        Assert.Equal("response", result.Result);
+        Mock.Get(context.Object.Entities).Verify(e => e.CallEntityAsync<AgentResponse>(
+            It.Is<EntityInstanceId>(id => id.Name == "dafx-v2-" + agentName),
+            "Run", It.IsAny<object?>(), It.IsAny<CallEntityOptions?>()), Times.Once);
+    }
 
     [Theory]
     [InlineData(false, false)]
