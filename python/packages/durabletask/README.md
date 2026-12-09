@@ -276,7 +276,10 @@ SDK parent metadata authenticates only the immediate parent/child relationship, 
 ancestry or claimed root's authority. It does not protect against a malicious application parent
 supplying an otherwise consistent envelope. Trusted worker and application deployments remain
 required. The internal checkpoint codec still uses pickle and is not safe for arbitrary untrusted
-input.
+input. `DurableWorkflowClient.await_workflow_output` and `stream_workflow` require a configured
+or per-call `workflow_name` before decoding outputs or events, and verify that the orchestration
+name matches. This keeps arbitrary typed checkpoint payloads available for explicitly targeted
+workflows without treating unscoped task-hub orchestrations as trusted codec input.
 
 Generated child-ID scheme `1` always produces a physical instance ID of exactly 74 ASCII characters,
 `dafxsw_v1_` followed by the full 64-character SHA-256 hex digest. The digest covers a domain separator

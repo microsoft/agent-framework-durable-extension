@@ -225,34 +225,37 @@ class TestAwaitWorkflowOutput:
     ) -> None:
         """A COMPLETED workflow returns its deserialized output."""
         metadata = Mock()
+        metadata.name = workflow_orchestrator_name("orders")
         metadata.runtime_status.name = "COMPLETED"
         metadata.serialized_output = json.dumps(["result"])
         mock_client.wait_for_orchestration_completion.return_value = metadata
 
-        output = workflow_client.await_workflow_output("instance-1")
+        output = workflow_client.await_workflow_output("instance-1", workflow_name="orders")
 
         assert output == ["result"]
 
     def test_returns_none_when_no_output(self, workflow_client: DurableWorkflowClient, mock_client: Mock) -> None:
         """A COMPLETED workflow with no output returns None."""
         metadata = Mock()
+        metadata.name = workflow_orchestrator_name("orders")
         metadata.runtime_status.name = "COMPLETED"
         metadata.serialized_output = None
         mock_client.wait_for_orchestration_completion.return_value = metadata
 
-        assert workflow_client.await_workflow_output("instance-1") is None
+        assert workflow_client.await_workflow_output("instance-1", workflow_name="orders") is None
 
-    def test_reconstructs_typed_outputs(self, workflow_client: DurableWorkflowClient, mock_client: Mock) -> None:
+    def test_reconstructs_typed_outputs(self, mock_client: Mock) -> None:
         """Typed outputs encoded by the activity come back as objects, not marker dicts."""
         receipt = _Receipt(order_id=7, total=19.99)
         # The shared activity stores each yielded output via serialize_value(), so a
         # typed object is persisted as a checkpoint-marker dict.
         metadata = Mock()
+        metadata.name = workflow_orchestrator_name("orders")
         metadata.runtime_status.name = "COMPLETED"
         metadata.serialized_output = json.dumps([serialize_value(receipt)])
         mock_client.wait_for_orchestration_completion.return_value = metadata
 
-        output = workflow_client.await_workflow_output("instance-1")
+        output = DurableWorkflowClient(mock_client).await_workflow_output("instance-1", workflow_name="orders")
 
         assert output == [receipt]
         assert isinstance(output[0], _Receipt)
@@ -262,19 +265,43 @@ class TestAwaitWorkflowOutput:
         mock_client.wait_for_orchestration_completion.return_value = None
 
         with pytest.raises(TimeoutError, match="did not complete"):
-            workflow_client.await_workflow_output("instance-1", timeout_seconds=5)
+            workflow_client.await_workflow_output("instance-1", workflow_name="orders", timeout_seconds=5)
+
+    def test_unscoped_client_requires_name_before_waiting_or_decoding(
+        self, mock_client: Mock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without a workflow name, output decoding is rejected before polling any orchestration."""
+        decoded: list[object] = []
+        monkeypatch.setattr("agent_framework_durabletask._workflows.client.deserialize_workflow_output", decoded.append)
+
+        with pytest.raises(ValueError, match="No workflow name provided"):
+            DurableWorkflowClient(mock_client).await_workflow_output("instance-1")
+
+        mock_client.wait_for_orchestration_completion.assert_not_called()
+        assert decoded == []
+
+    def test_unscoped_client_requires_name_even_for_generated_name(self, mock_client: Mock) -> None:
+        """A conventional orchestration name is not a substitute for caller scoping."""
+        metadata = Mock()
+        metadata.name = workflow_orchestrator_name("orders")
+        mock_client.wait_for_orchestration_completion.return_value = metadata
+
+        with pytest.raises(ValueError, match="No workflow name provided"):
+            DurableWorkflowClient(mock_client).await_workflow_output("instance-1")
+        mock_client.wait_for_orchestration_completion.assert_not_called()
 
     def test_raises_runtime_error_on_failed_status(
         self, workflow_client: DurableWorkflowClient, mock_client: Mock
     ) -> None:
         """A non-COMPLETED status raises RuntimeError."""
         metadata = Mock()
+        metadata.name = workflow_orchestrator_name("orders")
         metadata.runtime_status.name = "FAILED"
         metadata.serialized_output = "boom"
         mock_client.wait_for_orchestration_completion.return_value = metadata
 
         with pytest.raises(RuntimeError, match="status FAILED"):
-            workflow_client.await_workflow_output("instance-1")
+            workflow_client.await_workflow_output("instance-1", workflow_name="orders")
 
 
 class TestGetRuntimeStatus:
@@ -419,6 +446,7 @@ class TestStreamWorkflow:
 
     def _state(self, *, status: str, events: list[dict] | None = None) -> Mock:
         state = Mock()
+        state.name = workflow_orchestrator_name("orders")
         state.runtime_status.name = status
         if events is None:
             state.serialized_custom_status = None
@@ -449,7 +477,12 @@ class TestStreamWorkflow:
             ),
         ]
 
-        seen = [event async for event in workflow_client.stream_workflow("instance-1", poll_interval_seconds=0)]
+        seen = [
+            event
+            async for event in workflow_client.stream_workflow(
+                "instance-1", workflow_name="orders", poll_interval_seconds=0
+            )
+        ]
 
         # Each accumulated event is yielded exactly once, in order, as a typed event.
         assert all(isinstance(e, WorkflowEvent) for e in seen)
@@ -462,7 +495,12 @@ class TestStreamWorkflow:
         """A workflow that is already terminal with no custom status streams no events."""
         mock_client.get_orchestration_state.return_value = self._state(status="COMPLETED")
 
-        seen = [event async for event in workflow_client.stream_workflow("instance-1", poll_interval_seconds=0)]
+        seen = [
+            event
+            async for event in workflow_client.stream_workflow(
+                "instance-1", workflow_name="orders", poll_interval_seconds=0
+            )
+        ]
 
         assert seen == []
 
@@ -477,13 +515,61 @@ class TestStreamWorkflow:
             self._state(status="COMPLETED", events=[serialized_event]),
         ]
 
-        seen = [event async for event in workflow_client.stream_workflow("instance-1", poll_interval_seconds=0)]
+        seen = [
+            event
+            async for event in workflow_client.stream_workflow(
+                "instance-1", workflow_name="orders", poll_interval_seconds=0
+            )
+        ]
 
         assert len(seen) == 1
         assert isinstance(seen[0], WorkflowEvent)
         assert seen[0].type == "output"
         assert seen[0].executor_id == "processor"
         assert seen[0].data == receipt
+
+    async def test_unscoped_stream_requires_name_before_polling_or_decoding(
+        self, mock_client: Mock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without a workflow name, streaming is rejected before polling any orchestration."""
+        decoded: list[object] = []
+        monkeypatch.setattr("agent_framework_durabletask._workflows.client.deserialize_workflow_event", decoded.append)
+        event = serialize_workflow_event(WorkflowEvent("output", data=_Receipt(order_id=1, total=1.0)))
+        mock_client.get_orchestration_state.return_value = self._state(status="COMPLETED", events=[event])
+
+        with pytest.raises(ValueError, match="No workflow name provided"):
+            _ = [
+                e
+                async for e in DurableWorkflowClient(mock_client).stream_workflow("instance-1", poll_interval_seconds=0)
+            ]
+        mock_client.get_orchestration_state.assert_not_called()
+        assert decoded == []
+
+    async def test_stream_rechecks_workflow_name_before_decoding_each_poll(
+        self, workflow_client: DurableWorkflowClient, mock_client: Mock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A reused instance ID cannot switch to another workflow during streaming."""
+        first_event = serialize_workflow_event(WorkflowEvent("executor_invoked", executor_id="first"))
+        second_event = serialize_workflow_event(
+            WorkflowEvent("output", data=_Receipt(order_id=1, total=1.0), executor_id="second")
+        )
+        first_state = self._state(status="RUNNING", events=[first_event])
+        second_state = self._state(status="COMPLETED", events=[first_event, second_event])
+        second_state.name = workflow_orchestrator_name("other")
+        mock_client.get_orchestration_state.side_effect = [first_state, second_state]
+
+        decoded: list[dict] = []
+        monkeypatch.setattr("agent_framework_durabletask._workflows.client.deserialize_workflow_event", decoded.append)
+        seen: list[WorkflowEvent] = []
+        stream = workflow_client.stream_workflow("instance-1", workflow_name="orders", poll_interval_seconds=0)
+
+        with pytest.raises(ValueError, match="does not belong to the targeted workflow"):
+            async for event in stream:
+                seen.append(event)
+
+        assert len(seen) == 1
+        assert decoded == [first_event]
+        assert mock_client.get_orchestration_state.call_count == 2
 
 
 class TestRunWorkflow:

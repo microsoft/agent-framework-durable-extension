@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **agent-framework-durabletask**: Require a workflow name before decoding workflow outputs and events ([#202](https://github.com/microsoft/agent-framework-durable-extension/pull/202)).
+
 ## v1.0.0
 
 - **agent-framework-durabletask**, **agent-framework-azurefunctions**: General Availability release of `agent-framework-durabletask` and `agent-framework-azurefunctions` `1.0.0`

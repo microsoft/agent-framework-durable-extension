@@ -176,9 +176,8 @@ class DurableWorkflowClient:
 
         Args:
             instance_id: The instance ID returned by ``start_workflow``.
-            workflow_name: Optional workflow name; when set (or a client default is
-                set) the instance's orchestration is validated to belong to that
-                workflow.
+            workflow_name: The workflow name to validate. Optional if a default was
+                set on the client; required otherwise.
             timeout_seconds: Maximum time, in seconds, to wait for completion.
 
         Returns:
@@ -188,8 +187,10 @@ class DurableWorkflowClient:
         Raises:
             TimeoutError: If the workflow does not complete within ``timeout_seconds``.
             RuntimeError: If the workflow completes with a non-successful status.
-            ValueError: If the instance does not belong to the targeted workflow.
+            ValueError: If no workflow name was provided or the instance does not
+                belong to the targeted workflow.
         """
+        workflow_name = self._resolve_workflow_name(workflow_name)
         metadata = self._client.wait_for_orchestration_completion(instance_id, timeout=timeout_seconds)
         if metadata is None:
             raise TimeoutError(f"Workflow '{instance_id}' did not complete within {timeout_seconds}s")
@@ -307,9 +308,8 @@ class DurableWorkflowClient:
 
         Args:
             instance_id: The instance ID returned by ``start_workflow``.
-            workflow_name: Optional workflow name; when set (or a client default is
-                set) the instance is validated to belong to that workflow before
-                streaming.
+            workflow_name: The workflow name to validate. Optional if a default was
+                set on the client; required otherwise.
             poll_interval_seconds: Delay between status polls.
             timeout_seconds: Optional overall timeout; ``None`` streams until the
                 workflow reaches a terminal state.
@@ -319,21 +319,21 @@ class DurableWorkflowClient:
 
         Raises:
             TimeoutError: If ``timeout_seconds`` elapses before completion.
-            ValueError: If the instance does not belong to the targeted workflow.
+            ValueError: If no workflow name was provided or the instance does not
+                belong to the targeted workflow.
         """
+        workflow_name = self._resolve_workflow_name(workflow_name)
         cursor = 0
         terminal_statuses = {"COMPLETED", "FAILED", "TERMINATED"}
         deadline = None if timeout_seconds is None else time.monotonic() + timeout_seconds
-        ownership_checked = False
 
         while True:
             state = await asyncio.to_thread(self._client.get_orchestration_state, instance_id)
 
-            # Validate ownership once, on the first poll that returns state.
-            if state is not None and not ownership_checked:
-                if not self._is_owned_orchestration(state, workflow_name):
-                    raise ValueError(f"Instance '{instance_id}' does not belong to the targeted workflow.")
-                ownership_checked = True
+            # An instance ID may be reused while streaming, so validate every state
+            # before reading custom status that could contain checkpoint payloads.
+            if state is not None and not self._is_owned_orchestration(state, workflow_name):
+                raise ValueError(f"Instance '{instance_id}' does not belong to the targeted workflow.")
 
             if state is not None:
                 status = self._parse_custom_status(state.serialized_custom_status)
