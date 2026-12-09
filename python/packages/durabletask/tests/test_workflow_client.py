@@ -545,6 +545,32 @@ class TestStreamWorkflow:
         mock_client.get_orchestration_state.assert_not_called()
         assert decoded == []
 
+    async def test_stream_rechecks_workflow_name_before_decoding_each_poll(
+        self, workflow_client: DurableWorkflowClient, mock_client: Mock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A reused instance ID cannot switch to another workflow during streaming."""
+        first_event = serialize_workflow_event(WorkflowEvent("executor_invoked", executor_id="first"))
+        second_event = serialize_workflow_event(
+            WorkflowEvent("output", data=_Receipt(order_id=1, total=1.0), executor_id="second")
+        )
+        first_state = self._state(status="RUNNING", events=[first_event])
+        second_state = self._state(status="COMPLETED", events=[first_event, second_event])
+        second_state.name = workflow_orchestrator_name("other")
+        mock_client.get_orchestration_state.side_effect = [first_state, second_state]
+
+        decoded: list[dict] = []
+        monkeypatch.setattr("agent_framework_durabletask._workflows.client.deserialize_workflow_event", decoded.append)
+        seen: list[WorkflowEvent] = []
+        stream = workflow_client.stream_workflow("instance-1", workflow_name="orders", poll_interval_seconds=0)
+
+        with pytest.raises(ValueError, match="does not belong to the targeted workflow"):
+            async for event in stream:
+                seen.append(event)
+
+        assert len(seen) == 1
+        assert decoded == [first_event]
+        assert mock_client.get_orchestration_state.call_count == 2
+
 
 class TestRunWorkflow:
     """Test the async run_workflow convenience (start + optional wait)."""

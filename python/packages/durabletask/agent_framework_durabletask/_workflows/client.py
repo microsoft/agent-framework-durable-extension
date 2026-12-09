@@ -326,16 +326,14 @@ class DurableWorkflowClient:
         cursor = 0
         terminal_statuses = {"COMPLETED", "FAILED", "TERMINATED"}
         deadline = None if timeout_seconds is None else time.monotonic() + timeout_seconds
-        ownership_checked = False
 
         while True:
             state = await asyncio.to_thread(self._client.get_orchestration_state, instance_id)
 
-            # Validate ownership once, on the first poll that returns state.
-            if state is not None and not ownership_checked:
-                if not self._is_owned_orchestration(state, workflow_name):
-                    raise ValueError(f"Instance '{instance_id}' does not belong to the targeted workflow.")
-                ownership_checked = True
+            # An instance ID may be reused while streaming, so validate every state
+            # before reading custom status that could contain checkpoint payloads.
+            if state is not None and not self._is_owned_orchestration(state, workflow_name):
+                raise ValueError(f"Instance '{instance_id}' does not belong to the targeted workflow.")
 
             if state is not None:
                 status = self._parse_custom_status(state.serialized_custom_status)
