@@ -19,7 +19,28 @@ consumers. State, response and workflow envelopes still have schema, shape and p
 Unknown JSON metadata does not activate an unsupported profile. Shared response projection uses
 fixed `AgentResponse`, `Message` and `Content` constructors. `ensure_response_format()` takes its
 requested Pydantic type from calling code. Separately, the existing `RunRequest.response_format`
-transport can resolve module-qualified models. The SDK boundary does not replace that transport.
+transport resolves module-qualified models from the wire descriptor. The SDK JSON boundary does not
+replace that transport or enforce a trust boundary against callers that already hold raw task-hub
+write access; see [Security Considerations](../../python/packages/durabletask/README.md#security-considerations)
+and [MAF Durable Extension: Production security and troubleshooting](https://learn.microsoft.com/agent-framework/hosting/durable-extension#production-security-and-troubleshooting).
+
+## Task hub trust boundary
+
+Plain-JSON decoding mitigates automatic custom-object reconstruction for wire payloads, but it does
+not isolate untrusted callers inside a shared task hub:
+
+- **Task hub access is privileged.** Any principal authorized to signal entities or write state to
+  the task hub is assumed to be a trusted application component.
+- **Separate application authorization from hub permissions.** Validate caller identity, session
+  ownership, and input schemas at the application edge before forwarding requests to the task hub.
+- **Keep runtime type descriptors application-controlled.** Do not allow untrusted callers to
+  supply raw `RunRequest` envelopes or `response_format` descriptors directly.
+- **Apply least privilege and isolate untrusted workloads.** Scope client and worker identities to
+  their required resources, and separate mutually untrusted workloads into distinct task hubs.
+
+For more details, see
+[Secure your task hub storage](https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage)
+and [Durable Task extension for Microsoft Agent Framework: Production checks and troubleshooting](https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#production-checks-and-troubleshooting).
 
 ## Covered host paths
 

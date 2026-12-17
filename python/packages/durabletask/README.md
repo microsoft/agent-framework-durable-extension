@@ -556,6 +556,27 @@ Native co-hosted work keeps its original converter behavior. The
 [integrated JSON boundary guide](../../../docs/features/python-durable-json-boundaries.md)
 details both hosts, custom-converter constraints and separate checkpoint trust requirements.
 
+### Security Considerations
+
+Both standalone Durable Task and Azure Functions deployments rely on the task hub as the trust
+boundary between clients and workers:
+
+- **Treat task hub access as privileged application infrastructure access.** Any caller that can
+  enqueue operations or write state to a task hub can influence worker execution within that hub.
+- **Separate application-user authorization from task hub permissions.** Authenticate callers and
+  verify session or workflow ownership in your application layer before dispatching durable calls.
+- **Restrict direct task hub operations to trusted components.** Do not expose raw task hub
+  endpoints, connection strings, or management keys to untrusted callers.
+- **Keep runtime configuration under application control.** Validate external inputs at the
+  application edge, and do not forward untrusted wire metadata (such as `response_format` schema
+  descriptors) into durable requests.
+- **Apply least privilege and isolate untrusted workloads.** Use distinct, least-privilege
+  identities for clients and workers, and place mutually untrusted workloads in separate task hubs.
+
+For full production security guidance, see
+[MAF Durable Extension: Production security and troubleshooting](https://learn.microsoft.com/agent-framework/hosting/durable-extension#production-security-and-troubleshooting)
+and [Secure your task hub storage](https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage).
+
 ### Basic Usage Example
 
 ```python
