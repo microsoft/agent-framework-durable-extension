@@ -18,6 +18,22 @@ parameters:
     type: string
     default: 'DurableTask org NuGet API Key'
     displayName: 'NuGet.org service connection'
+  - name: useEsrpNuGet
+    type: boolean
+    default: false
+    displayName: 'Publish .NET through ESRP'
+  - name: esrpNuGetOrganization
+    type: string
+    default: 'durabletask'
+    displayName: 'Onboarded NuGet organization'
+  - name: esrpNuGetMainPublisher
+    type: string
+    default: 'ESRPRELPACMAN'
+    displayName: 'Onboarded ESRP NuGet main publisher'
+  - name: esrpNuGetEnvironment
+    type: string
+    default: 'durabletask-pypi-prod'
+    displayName: 'Approved production environment for NuGet'
   - name: esrpMainPublisher
     type: string
     default: 'durabletask-java'
@@ -82,4 +98,8 @@ extends:
                 publishDotNet: ${{ parameters.publishDotNet }}
                 publishPython: ${{ parameters.publishPython }}
                 nugetServiceConnection: ${{ parameters.nugetServiceConnection }}
+                useEsrpNuGet: ${{ parameters.useEsrpNuGet }}
+                esrpNuGetOrganization: ${{ parameters.esrpNuGetOrganization }}
+                esrpNuGetMainPublisher: ${{ parameters.esrpNuGetMainPublisher }}
+                esrpNuGetEnvironment: ${{ parameters.esrpNuGetEnvironment }}
                 esrpMainPublisher: ${{ parameters.esrpMainPublisher }}
