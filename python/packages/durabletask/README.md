@@ -558,27 +558,39 @@ details both hosts, custom-converter constraints and separate checkpoint trust r
 
 ### Security Considerations
 
-The security boundary is write access to the durable backend that hosts the task hub, not the task
-hub itself. Workers trust the state and messages they read from that backend:
+Durable Task workers trust the messages and persisted state they receive from the configured
+backend. Two different kinds of access let a principal influence durable agents:
 
-- **Treat backend access as privileged.** With Durable Task Scheduler, that means data-plane roles
-  on the scheduler or task hub. With Azure Storage and other bring-your-own providers (for example,
-  in Azure Functions), it means the storage account or database, which covers every task hub in it.
-- **Separate application-user authorization from backend permissions.** Authenticate callers and
-  verify session or workflow ownership in your application layer before dispatching durable calls.
-- **Keep backend access in trusted components.** Do not expose connection strings, scheduler
+- **Permission to submit durable operations**, such as starting orchestrations, raising events, or
+  signaling agent entities through a durable client. With Durable Task Scheduler, data-plane roles
+  grant this permission. In Azure Functions, the Durable extension's HTTP APIs and system key also
+  grant it.
+- **Direct write access to persisted state** in bring-your-own storage providers, such as Azure
+  Storage or MSSQL. This lets a principal change orchestration history, entity state, or pending
+  messages outside the durable APIs.
+
+Restrict both to trusted application components. The effective security boundary depends on the
+storage provider and its access controls; a task hub name alone doesn't provide security isolation.
+With Durable Task Scheduler, use task-hub-scoped RBAC to restrict access. Network security controls
+apply at the scheduler level. For bring-your-own storage providers, configure the provider's
+supported access controls. For mutually untrusted workloads that require strong isolation, use
+separate scheduler instances, storage accounts, or databases.
+
+In your application:
+
+- **Separate application-user authorization from durable permissions.** Authenticate callers and
+  verify session or workflow ownership before dispatching durable calls.
+- **Keep durable access in trusted components.** Do not expose connection strings, scheduler
   credentials, or extension system keys to untrusted callers.
-- **Keep runtime configuration under application control.** Validate external inputs at the
-  application edge, and do not forward untrusted wire metadata (such as `response_format` schema
-  descriptors) into durable requests.
-- **Apply least privilege and isolate with separate infrastructure.** Use distinct, least-privilege
-  identities for clients and workers. Separate task hubs on the same backend are not an isolation
-  boundary; use separate schedulers, storage accounts, or databases for mutually untrusted workloads.
+- **Keep runtime configuration under application control.** Validating and passing business inputs
+  is fine, but do not forward unvalidated runtime configuration or raw protocol metadata, such as
+  `RunRequest` envelopes or `response_format` descriptors, from untrusted callers.
+- **Apply least privilege.** Use separate identities for clients and workers, each with only the
+  permissions its role requires.
 
-For full production security guidance, see
-[MAF Durable Extension: Production security and troubleshooting](https://learn.microsoft.com/agent-framework/hosting/durable-extension#production-security-and-troubleshooting),
-[Secure your task hub storage](https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage),
-and [Configure managed identity for Durable Task Scheduler](https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-identity).
+For backend-specific guidance, see
+[Durable backend security boundaries](https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries)
+and [Secure your task hub storage](https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage).
 
 ### Basic Usage Example
 

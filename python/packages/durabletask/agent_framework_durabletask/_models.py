@@ -55,16 +55,13 @@ def serialize_response_format(response_format: type[BaseModel] | None) -> Any:
 def _deserialize_response_format(response_format: Any) -> type[BaseModel] | None:
     """Deserialize response format back into actionable type if possible.
 
-    Trust assumption: this helper assumes the wire ``response_format`` descriptor
-    comes from a trusted caller with write access to the durable backend
-    (first-party callers construct it via ``serialize_response_format``) and is
-    not a security boundary against untrusted backend writers. Write access to
-    the durable backend (Durable Task Scheduler roles, or the storage account or
-    database for bring-your-own providers) must be restricted to trusted
-    application components.
+    Resolves the module-qualified type named in the wire descriptor. Descriptors
+    are expected to come from ``serialize_response_format`` applied to
+    application-defined types; this helper doesn't authenticate where a
+    descriptor came from. Don't forward ``response_format`` descriptors or raw
+    ``RunRequest`` envelopes supplied by untrusted callers into durable requests.
 
-    See: https://learn.microsoft.com/agent-framework/hosting/durable-extension#production-security-and-troubleshooting
-    and https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage
+    See: https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries
     """
     if response_format is None:
         return None
@@ -242,11 +239,10 @@ class RunRequest:
     def from_dict(cls, data: dict[str, Any]) -> RunRequest:
         """Create RunRequest from dictionary.
 
-        Assumes the serialized request envelope originates from a trusted
-        caller with write access to the durable backend; ``response_format``
-        deserialization does not enforce a trust boundary against untrusted
-        backend writers.
-        See: https://learn.microsoft.com/agent-framework/hosting/durable-extension#production-security-and-troubleshooting
+        Doesn't authenticate the sender of the envelope. ``response_format`` is
+        resolved by ``_deserialize_response_format``, so only pass envelopes
+        built by trusted application components.
+        See: https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries
         """
         created_at = data.get("created_at")
         if isinstance(created_at, str):

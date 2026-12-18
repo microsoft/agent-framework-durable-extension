@@ -20,30 +20,29 @@ Unknown JSON metadata does not activate an unsupported profile. Shared response 
 fixed `AgentResponse`, `Message` and `Content` constructors. `ensure_response_format()` takes its
 requested Pydantic type from calling code. Separately, the existing `RunRequest.response_format`
 transport resolves module-qualified models from the wire descriptor. The SDK JSON boundary does not
-replace that transport or enforce a trust boundary against callers that already hold write access
-to the durable backend; see [Security Considerations](../../python/packages/durabletask/README.md#security-considerations)
+replace that transport or authenticate callers that are already allowed to signal agent entities;
+see [Security Considerations](../../python/packages/durabletask/README.md#security-considerations)
 and [MAF Durable Extension: Production security and troubleshooting](https://learn.microsoft.com/agent-framework/hosting/durable-extension#production-security-and-troubleshooting).
 
-## Durable backend trust boundary
+## Durable request trust boundary
 
 Plain-JSON decoding mitigates automatic custom-object reconstruction for wire payloads, but it does
-not isolate untrusted callers that can write to the durable backend hosting the task hub:
+not authenticate the sender of a durable request:
 
-- **Backend write access is privileged.** Any principal that can signal entities or write state
-  through the durable backend (Durable Task Scheduler roles, or the storage account or database for
-  bring-your-own providers) is assumed to be a trusted application component.
-- **Separate application authorization from backend permissions.** Validate caller identity,
-  session ownership, and input schemas at the application edge before forwarding requests.
-- **Keep runtime type descriptors application-controlled.** Do not allow untrusted callers to
-  supply raw `RunRequest` envelopes or `response_format` descriptors directly.
-- **Apply least privilege and isolate with separate infrastructure.** Scope client and worker
-  identities to their required resources. Separate task hubs on the same backend are not an
-  isolation boundary; use separate schedulers, storage accounts, or databases for mutually
-  untrusted workloads.
+- **Signaling permission is privileged.** Any principal allowed to signal agent entities through a
+  durable client can deliver a `RunRequest` envelope. With bring-your-own storage providers, a
+  principal with direct write access to persisted messages can too. Restrict both to trusted
+  application components.
+- **Separate application authorization from durable permissions.** Validate caller identity,
+  session ownership, and business inputs at the application edge before forwarding requests.
+- **Keep runtime type descriptors application-controlled.** The `RunRequest.response_format`
+  transport resolves module-qualified types named in the descriptor. Build descriptors from
+  application-defined types with `serialize_response_format()`, and do not let untrusted callers
+  supply raw `RunRequest` envelopes or `response_format` descriptors.
+- **Isolation depends on the backend.** A task hub name alone isn't a security boundary. For
+  provider-specific access controls and when to use separate infrastructure, see
+  [Durable backend security boundaries](https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries).
 
-For more details, see
-[Secure your task hub storage](https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage)
-and [Durable Task extension for Microsoft Agent Framework: Production checks and troubleshooting](https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#production-checks-and-troubleshooting).
 ## Covered host paths
 
 | Read boundary | Standalone Durable Task | Azure Functions |
