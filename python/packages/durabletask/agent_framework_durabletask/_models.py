@@ -53,7 +53,16 @@ def serialize_response_format(response_format: type[BaseModel] | None) -> Any:
 
 
 def _deserialize_response_format(response_format: Any) -> type[BaseModel] | None:
-    """Deserialize response format back into actionable type if possible."""
+    """Deserialize response format back into actionable type if possible.
+
+    Resolves the module-qualified type named in the wire descriptor. Descriptors
+    are expected to come from ``serialize_response_format`` applied to
+    application-defined types; this helper doesn't authenticate where a
+    descriptor came from. Don't forward ``response_format`` descriptors or raw
+    ``RunRequest`` envelopes supplied by untrusted callers into durable requests.
+
+    See: https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries
+    """
     if response_format is None:
         return None
 
@@ -228,7 +237,13 @@ class RunRequest:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RunRequest:
-        """Create RunRequest from dictionary."""
+        """Create RunRequest from dictionary.
+
+        Doesn't authenticate the sender of the envelope. ``response_format`` is
+        resolved by ``_deserialize_response_format``, so only pass envelopes
+        built by trusted application components.
+        See: https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries
+        """
         created_at = data.get("created_at")
         if isinstance(created_at, str):
             try:

@@ -556,6 +556,42 @@ Native co-hosted work keeps its original converter behavior. The
 [integrated JSON boundary guide](../../../docs/features/python-durable-json-boundaries.md)
 details both hosts, custom-converter constraints and separate checkpoint trust requirements.
 
+### Security Considerations
+
+Durable Task workers trust the messages and persisted state they receive from the configured
+backend. Two different kinds of access let a principal influence durable agents:
+
+- **Permission to submit durable operations**, such as starting orchestrations, raising events, or
+  signaling agent entities through a durable client. With Durable Task Scheduler, data-plane roles
+  grant this permission. In Azure Functions, the Durable extension's HTTP APIs and system key also
+  grant it.
+- **Direct write access to persisted state** in bring-your-own storage providers, such as Azure
+  Storage or MSSQL. This lets a principal change orchestration history, entity state, or pending
+  messages outside the durable APIs.
+
+Restrict both to trusted application components. The effective security boundary depends on the
+storage provider and its access controls; a task hub name alone doesn't provide security isolation.
+With Durable Task Scheduler, use task-hub-scoped RBAC to restrict access. Network security controls
+apply at the scheduler level. For bring-your-own storage providers, configure the provider's
+supported access controls. For mutually untrusted workloads that require strong isolation, use
+separate scheduler instances, storage accounts, or databases.
+
+In your application:
+
+- **Separate application-user authorization from durable permissions.** Authenticate callers and
+  verify session or workflow ownership before dispatching durable calls.
+- **Keep durable access in trusted components.** Do not expose connection strings, scheduler
+  credentials, or extension system keys to untrusted callers.
+- **Keep runtime configuration under application control.** Validating and passing business inputs
+  is fine, but do not forward unvalidated runtime configuration or raw protocol metadata, such as
+  `RunRequest` envelopes or `response_format` descriptors, from untrusted callers.
+- **Apply least privilege.** Use separate identities for clients and workers, each with only the
+  permissions its role requires.
+
+For backend-specific guidance, see
+[Durable backend security boundaries](https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries)
+and [Secure your task hub storage](https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage).
+
 ### Basic Usage Example
 
 ```python
