@@ -56,10 +56,12 @@ def _deserialize_response_format(response_format: Any) -> type[BaseModel] | None
     """Deserialize response format back into actionable type if possible.
 
     Trust assumption: this helper assumes the wire ``response_format`` descriptor
-    comes from a trusted task-hub caller (first-party callers construct it via
-    ``serialize_response_format``) and is not a security boundary against
-    untrusted task-hub writers. Task hub signaling and write access must be
-    restricted to trusted application components.
+    comes from a trusted caller with write access to the durable backend
+    (first-party callers construct it via ``serialize_response_format``) and is
+    not a security boundary against untrusted backend writers. Write access to
+    the durable backend (Durable Task Scheduler roles, or the storage account or
+    database for bring-your-own providers) must be restricted to trusted
+    application components.
 
     See: https://learn.microsoft.com/agent-framework/hosting/durable-extension#production-security-and-troubleshooting
     and https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage
@@ -241,8 +243,9 @@ class RunRequest:
         """Create RunRequest from dictionary.
 
         Assumes the serialized request envelope originates from a trusted
-        task-hub caller; ``response_format`` deserialization does not enforce a
-        trust boundary against untrusted task-hub writers.
+        caller with write access to the durable backend; ``response_format``
+        deserialization does not enforce a trust boundary against untrusted
+        backend writers.
         See: https://learn.microsoft.com/agent-framework/hosting/durable-extension#production-security-and-troubleshooting
         """
         created_at = data.get("created_at")
