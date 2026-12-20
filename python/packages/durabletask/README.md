@@ -559,9 +559,11 @@ details both hosts, custom-converter constraints and separate checkpoint trust r
 ### Security Considerations
 
 Durable agents use the same security model as other Durable Task apps. Workers trust the messages
-and state they read from the backend, so restrict who can signal agent entities or write to the
-backend, and don't forward raw `RunRequest` envelopes or `response_format` descriptors from
-untrusted callers. A task hub name alone isn't a security boundary.
+and state they read from the backend and don't authenticate who wrote them. Your application is
+responsible for restricting who can signal agent entities or write to the backend, and for
+validating caller input before it goes into a durable request. Don't forward raw `RunRequest`
+envelopes or `response_format` descriptors from untrusted callers. A task hub name alone isn't a
+security boundary.
 
 For the Python request details, see
 [Durable request trust boundary](../../../docs/features/python-durable-json-boundaries.md#durable-request-trust-boundary).

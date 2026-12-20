@@ -26,8 +26,10 @@ and [MAF Durable Extension: Production security and troubleshooting](https://lea
 
 ## Durable request trust boundary
 
-Plain-JSON decoding mitigates automatic custom-object reconstruction for wire payloads, but it does
-not authenticate the sender of a durable request:
+Plain-JSON decoding mitigates automatic custom-object reconstruction for wire payloads, but the SDK
+doesn't authenticate who created a durable request before deserializing it. Your application is
+responsible for controlling who can submit durable operations or write to the backend, and for
+validating caller input before it becomes part of a durable request:
 
 - **Signaling permission is privileged.** Any principal allowed to signal agent entities through a
   durable client can deliver a `RunRequest` envelope. With bring-your-own storage providers, a
