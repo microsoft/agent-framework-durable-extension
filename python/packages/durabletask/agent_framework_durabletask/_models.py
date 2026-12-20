@@ -61,7 +61,7 @@ def _deserialize_response_format(response_format: Any) -> type[BaseModel] | None
     descriptor came from. Don't forward ``response_format`` descriptors or raw
     ``RunRequest`` envelopes supplied by untrusted callers into durable requests.
 
-    See: https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries
+    See: https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage
     """
     if response_format is None:
         return None
@@ -242,7 +242,7 @@ class RunRequest:
         Doesn't authenticate the sender of the envelope. ``response_format`` is
         resolved by ``_deserialize_response_format``, so only pass envelopes
         built by trusted application components.
-        See: https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries
+        See: https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage
         """
         created_at = data.get("created_at")
         if isinstance(created_at, str):

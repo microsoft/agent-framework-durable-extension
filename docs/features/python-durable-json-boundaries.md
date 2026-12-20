@@ -41,7 +41,7 @@ not authenticate the sender of a durable request:
   supply raw `RunRequest` envelopes or `response_format` descriptors.
 - **Isolation depends on the backend.** A task hub name alone isn't a security boundary. For
   provider-specific access controls and when to use separate infrastructure, see
-  [Durable backend security boundaries](https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries).
+  [Secure your task hub storage](https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage).
 
 ## Covered host paths
 
