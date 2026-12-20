@@ -585,8 +585,8 @@ In your application:
 - **Keep runtime configuration under application control.** Validating and passing business inputs
   is fine, but do not forward unvalidated runtime configuration or raw protocol metadata, such as
   `RunRequest` envelopes or `response_format` descriptors, from untrusted callers.
-- **Apply least privilege.** Use separate identities for clients and workers, each with only the
-  permissions its role requires.
+- **Apply least privilege.** Grant each identity only the permissions its role requires. Where
+  possible, use separate identities for clients and workers.
 
 For backend-specific guidance, see
 [Durable backend security boundaries](https://learn.microsoft.com/azure/durable-task/sdks/durable-agents-microsoft-agent-framework#durable-backend-security-boundaries)
