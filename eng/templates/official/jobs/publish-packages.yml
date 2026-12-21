@@ -11,6 +11,18 @@ parameters:
   - name: nugetServiceConnection
     type: string
     default: 'DurableTask org NuGet API Key'
+  - name: useEsrpNuGet
+    type: boolean
+    default: false
+  - name: esrpNuGetOrganization
+    type: string
+    default: 'REQUIRES_ONBOARDING'
+  - name: esrpNuGetMainPublisher
+    type: string
+    default: 'REQUIRES_ONBOARDING'
+  - name: esrpNuGetEnvironment
+    type: string
+    default: 'REQUIRES_ONBOARDING'
   # ESRP is the sanctioned Microsoft release path for PyPI (there is no 1ES PyPI
   # output and the governed pool cannot reach pypi.org). These defaults reuse the
   # Durable Task team's existing ESRP registration, matching the sibling
@@ -49,21 +61,36 @@ parameters:
     default: 'durabletask-pypi-prod'
 
 jobs:
+  - ${{ if and(eq(parameters.publishDotNet, true), eq(parameters.useEsrpNuGet, true), or(in(trim(parameters.esrpNuGetOrganization), '', 'REQUIRES_ONBOARDING'), in(trim(parameters.esrpNuGetMainPublisher), '', 'REQUIRES_ONBOARDING'), in(trim(parameters.esrpNuGetEnvironment), '', 'REQUIRES_ONBOARDING'))) }}:
+    - job: ConfigureNuGetEsrp
+      displayName: 'Require NuGet trusted publishing configuration'
+      steps:
+        - pwsh: |
+            throw "Set esrpNuGetOrganization, esrpNuGetMainPublisher, and esrpNuGetEnvironment before publishing."
+
   - job: ValidateRelease
     displayName: '(Manual) Validate package release'
-    condition: or(${{ eq(parameters.publishDotNet, true) }}, ${{ eq(parameters.publishPython, true) }})
+    ${{ if and(eq(parameters.publishDotNet, true), eq(parameters.useEsrpNuGet, true), or(in(trim(parameters.esrpNuGetOrganization), '', 'REQUIRES_ONBOARDING'), in(trim(parameters.esrpNuGetMainPublisher), '', 'REQUIRES_ONBOARDING'), in(trim(parameters.esrpNuGetEnvironment), '', 'REQUIRES_ONBOARDING'))) }}:
+      dependsOn: ConfigureNuGetEsrp
+    condition: and(succeeded(), or(${{ eq(parameters.publishDotNet, true) }}, ${{ eq(parameters.publishPython, true) }}))
     pool: server
+    # Server jobs default to a 60-minute timeout, which can expire before a maintainer
+    # sees the validation prompt. Keep the job timeout longer than the validation step's
+    # timeout so the step's onTimeout reject runs before the job is canceled.
+    timeoutInMinutes: 1500
     steps:
       - task: ManualValidation@1
         displayName: 'Approve package publish'
+        timeoutInMinutes: 1440
         inputs:
+          onTimeout: 'reject'
           notifyUsers: ''
           instructions: |
             Review package artifacts from the BuildPackages stage.
             Confirm package versions are correct and have not already been published.
             Resume only when ready to publish selected package types.
 
-  - ${{ if eq(parameters.publishDotNet, true) }}:
+  - ${{ if and(eq(parameters.publishDotNet, true), eq(parameters.useEsrpNuGet, false)) }}:
     - job: PublishDotNet
       dependsOn: ValidateRelease
       condition: succeeded()
@@ -108,6 +135,42 @@ jobs:
 
         - download: current
           artifact: ${{ parameters.artifactName }}
+
+  - ${{ if and(eq(parameters.publishDotNet, true), eq(parameters.useEsrpNuGet, true), not(or(in(trim(parameters.esrpNuGetOrganization), '', 'REQUIRES_ONBOARDING'), in(trim(parameters.esrpNuGetMainPublisher), '', 'REQUIRES_ONBOARDING'), in(trim(parameters.esrpNuGetEnvironment), '', 'REQUIRES_ONBOARDING')))) }}:
+    - job: PublishDotNetEsrp
+      dependsOn: ValidateRelease
+      condition: succeeded()
+      displayName: 'Publish .NET packages with NuGet trusted publishing'
+      templateContext:
+        type: releaseJob
+        isProduction: true
+        environment: ${{ parameters.esrpNuGetEnvironment }}
+        inputs:
+          - input: pipelineArtifact
+            artifactName: ${{ parameters.artifactName }}
+            targetPath: '$(Pipeline.Workspace)/${{ parameters.artifactName }}'
+      steps:
+        - checkout: none
+
+        - task: SFP.release-tasks.custom-build-release-task.EsrpRelease@14
+          displayName: 'Release .NET packages to NuGet'
+          inputs:
+            connectedservicename: ${{ parameters.esrpServiceConnection }}
+            usemanagedidentity: true
+            keyvaultname: ${{ parameters.esrpKeyVaultName }}
+            signcertname: ${{ parameters.esrpSignCertName }}
+            clientid: ${{ parameters.esrpClientId }}
+            intent: 'PackageDistribution'
+            contenttype: 'NuGet'
+            organizationname: ${{ parameters.esrpNuGetOrganization }}
+            contentsource: 'Folder'
+            folderlocation: '$(Pipeline.Workspace)/${{ parameters.artifactName }}/dotnet'
+            waitforreleasecompletion: true
+            owners: $(Build.RequestedForEmail)
+            approvers: $(Build.RequestedForEmail)
+            serviceendpointurl: 'https://api.esrp.microsoft.com'
+            mainpublisher: ${{ parameters.esrpNuGetMainPublisher }}
+            domaintenantid: ${{ parameters.esrpDomainTenantId }}
 
   - ${{ if eq(parameters.publishPython, true) }}:
     - job: PublishPython

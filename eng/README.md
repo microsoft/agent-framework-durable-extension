@@ -51,6 +51,8 @@ The release pipeline is structured to publish:
 - .NET NuGet packages and symbol packages
 - Python source distribution and wheel packages
 
+.NET packages can be published either with the NuGet.org API key or, when the trusted publishing option is enabled, with NuGet trusted publishing.
+
 The publishing credentials are held inside Azure DevOps service connections for NuGet.org and PyPI. The pipeline never reads these credentials directly, so there are no publishing secrets in this repository or in pipeline variables. If the release process changes, update the pipeline templates in this directory rather than putting credentials or internal setup notes in the repository.
 
 ## Maintainer notes
