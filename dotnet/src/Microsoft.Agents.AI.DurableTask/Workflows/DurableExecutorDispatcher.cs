@@ -147,7 +147,7 @@ internal static class DurableExecutorDispatcher
         ILogger logger,
         string input)
     {
-        string agentName = WorkflowNamingHelper.GetExecutorName(executorInfo.ExecutorId);
+        string agentName = executorInfo.AgentName ?? WorkflowNamingHelper.GetExecutorName(executorInfo.ExecutorId);
         DurableAIAgent agent = context.GetAgent(agentName);
 
         if (agent is null)

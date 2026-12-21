@@ -11,11 +11,13 @@ namespace Microsoft.Agents.AI.DurableTask.Workflows;
 /// <param name="IsAgenticExecutor">Indicates whether this executor is an agentic executor.</param>
 /// <param name="RequestPort">The request port if this executor is a request port executor; otherwise, null.</param>
 /// <param name="SubWorkflow">The sub-workflow if this executor is a sub-workflow executor; otherwise, null.</param>
+/// <param name="AgentName">The original agent registration name, if available.</param>
 internal sealed record WorkflowExecutorInfo(
     string ExecutorId,
     bool IsAgenticExecutor,
     RequestPort? RequestPort = null,
-    Workflow? SubWorkflow = null)
+    Workflow? SubWorkflow = null,
+    string? AgentName = null)
 {
     /// <summary>
     /// Gets a value indicating whether this executor is a request port executor (human-in-the-loop).

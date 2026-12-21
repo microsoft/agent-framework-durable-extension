@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fixed durable workflows failing to find agents with hyphens in their names. Dispatch now uses the original registered agent name ([#198](https://github.com/microsoft/agent-framework-durable-extension/pull/198)).
+
 ## v1.16.0
 
 - General Availability release of `Microsoft.Agents.AI.DurableTask` `1.16.0`
