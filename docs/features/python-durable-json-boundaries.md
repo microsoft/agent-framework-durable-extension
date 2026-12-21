@@ -19,7 +19,31 @@ consumers. State, response and workflow envelopes still have schema, shape and p
 Unknown JSON metadata does not activate an unsupported profile. Shared response projection uses
 fixed `AgentResponse`, `Message` and `Content` constructors. `ensure_response_format()` takes its
 requested Pydantic type from calling code. Separately, the existing `RunRequest.response_format`
-transport can resolve module-qualified models. The SDK boundary does not replace that transport.
+transport resolves module-qualified models from the wire descriptor. The SDK JSON boundary does not
+replace that transport or authenticate callers that are already allowed to signal agent entities;
+see [Security Considerations](../../python/packages/durabletask/README.md#security-considerations)
+and [MAF Durable Extension: Production security and troubleshooting](https://learn.microsoft.com/agent-framework/hosting/durable-extension#production-security-and-troubleshooting).
+
+## Durable request trust boundary
+
+Plain-JSON decoding mitigates automatic custom-object reconstruction for wire payloads, but the SDK
+doesn't authenticate who created a durable request before deserializing it. Your application is
+responsible for controlling who can submit durable operations or write to the backend, and for
+validating caller input before it becomes part of a durable request:
+
+- **Signaling permission is privileged.** Any principal allowed to signal agent entities through a
+  durable client can deliver a `RunRequest` envelope. With bring-your-own storage providers, a
+  principal with direct write access to persisted messages can too. Restrict both to trusted
+  application components.
+- **Separate application authorization from durable permissions.** Validate caller identity,
+  session ownership, and business inputs at the application edge before forwarding requests.
+- **Keep runtime type descriptors application-controlled.** The `RunRequest.response_format`
+  transport resolves module-qualified types named in the descriptor. Build descriptors from
+  application-defined types with `serialize_response_format()`, and do not let untrusted callers
+  supply raw `RunRequest` envelopes or `response_format` descriptors.
+- **Isolation depends on the backend.** A task hub name alone isn't a security boundary. For
+  provider-specific access controls and when to use separate infrastructure, see
+  [Secure your task hub storage](https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage).
 
 ## Covered host paths
 

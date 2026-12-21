@@ -556,6 +556,22 @@ Native co-hosted work keeps its original converter behavior. The
 [integrated JSON boundary guide](../../../docs/features/python-durable-json-boundaries.md)
 details both hosts, custom-converter constraints and separate checkpoint trust requirements.
 
+### Security Considerations
+
+Durable agents use the same security model as other Durable Task apps. Workers trust the messages
+and state they read from the backend and don't authenticate who wrote them. Your application is
+responsible for restricting who can signal agent entities or write to the backend, and for
+validating caller input before it goes into a durable request. Don't forward raw `RunRequest`
+envelopes or `response_format` descriptors from untrusted callers. A task hub name alone isn't a
+security boundary.
+
+For the Python request details, see
+[Durable request trust boundary](../../../docs/features/python-durable-json-boundaries.md#durable-request-trust-boundary).
+For backend-specific access control and isolation, see
+[Secure your task hub storage](https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-serialization-and-persistence#secure-your-task-hub-storage).
+For application-level guidance, see
+[Production security and troubleshooting](https://learn.microsoft.com/agent-framework/hosting/durable-extension#production-security-and-troubleshooting).
+
 ### Basic Usage Example
 
 ```python
