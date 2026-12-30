@@ -103,7 +103,7 @@ For a duplicate signal, `AgentEntity.Run` resolves the committed outcome before 
 
 For a polling caller, `AgentRunHandle` reads entity state with exponential backoff and uses the same resolver. Legacy state resolves a single matching `DurableAgentStateResponse` from the transcript. Schema 2 resolves only the receipt/result maps and treats malformed or inconsistent pairs as `DurableAgentStateCorruptionException`.
 
-The caller-provided correlation ID is the idempotency key. The implementation intentionally does not compare duplicate request bodies, so a caller must never reuse one correlation ID for different work.
+The request correlation ID is the entity's duplicate-detection key. The implementation intentionally does not compare duplicate request bodies, so a correlation ID must never be reused for different work. The public agent APIs generate a new correlation ID for every call, and tools and history providers cannot read it, so it is not an idempotency key for application side effects. See [At-least-once agent turns](#at-least-once-agent-turns).
 
 ## History ownership and restart flow
 
@@ -166,6 +166,52 @@ Only a successful outer entity operation publishes a new terminal result. The fo
 - Backend failure before the Durable Entity operation commits.
 
 An external service or provider may have observed a call even when the entity commit fails. Schema 2 prevents a committed completion from being forgotten; it cannot make external side effects atomic with the entity store.
+
+## At-least-once agent turns
+
+An agent turn has the same at-least-once execution contract as a Durable Task activity. Only the Durable Entity state commit is transactional. The history load, model call, tool calls, and external history-provider writes all happen before that commit. If any of them fails, or the commit itself fails, the entity state is not updated but the remote effects remain. The turn can then run again when the operation is redelivered or the caller retries. The framework does not provide exactly-once execution and does not roll back model calls, tool effects, or external history writes.
+
+Correlation ID duplicate detection protects a turn only after its completion record has committed. Before that point, a redelivered request finds no receipt, is treated as pending, and runs the model and tools again.
+
+### Load and store failures
+
+| Failure point | Effects that may already exist | Retry consequence |
+| --- | --- | --- |
+| External history load, before the model or tools are invoked | None from this turn | Retrying is generally safe because agent work has not started |
+| External history store, after the model and tools ran | Model calls, tool effects, business operations, and partial history writes | Retrying can repeat those effects unless they are idempotent or reconciled |
+| Entity state commit, after everything else succeeded | All of the above, including a complete external history write | Retrying runs the whole turn again |
+
+Ordinary failures during the agent run, including model and provider exceptions, are recorded differently by the two runtimes. Python commits a failed result for that correlation, so a retry with the same correlation returns the saved error. .NET commits nothing by default, so the correlation remains pending. In both runtimes, recovering from a failed turn requires a new call, which uses a new correlation ID.
+
+### External history is outside entity retention
+
+History owned by an external provider or a model service is not part of the entity transcript. Result expiry, pressure retention, and whole-entity TTL act only on entity state; they do not delete, deduplicate, or roll back that history. The application or provider owns its retention and its handling of duplicate or partial writes.
+
+### Idempotency and reconciliation
+
+Use a business operation key that the application owns, such as an order key, as the idempotency key. The key must stay the same across every attempt of the same business operation, including attempts that use a new correlation ID. Do not use the durable correlation ID.
+
+```csharp
+// orderKey is owned by the application, for example a checkout ID that the
+// application created before asking the agent to place the order.
+public async Task<OrderResult> CreateOrderAsync(CreateOrderRequest request, string orderKey)
+{
+    // The order service enforces uniqueness for orderKey atomically, for example with a
+    // unique constraint or a conditional insert. A repeated or concurrent call returns the
+    // existing order instead of creating a second one.
+    return await orderService.CreateOrGetAsync(request, idempotencyKey: orderKey);
+}
+```
+
+The receiving service must enforce duplicate detection for the key atomically. Looking up the key and then creating the record is not safe when deliveries are concurrent or late.
+
+External history providers should write duplicate-safe records in the same way. Derive deterministic message IDs from application-owned identifiers, such as the session ID, a message ID that the application sets on the input and reuses on every attempt, the role, and the occurrence. Implement repeated writes as upserts or no-ops.
+
+When a remote effect cannot be queried or made idempotent, record the operation as pending and route it to reconciliation instead of retrying it blindly.
+
+### Timeouts are unknown outcomes
+
+A caller that stops waiting has not learned whether the turn failed. The turn might still be running, might have completed, or might have failed after a side effect. In .NET, a client waiting outside an orchestration polls until its cancellation token is cancelled, including after a failure that committed nothing. In Python, the client stops after its configured poll attempts and returns a `response_timeout` error. Treat either case as an unknown outcome and check the remote system by the business key before retrying.
 
 ## Documentation authority
 

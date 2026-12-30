@@ -68,7 +68,10 @@ The [Redis provider](redis_history_provider.py) is deliberately small, using a l
 `RPUSH`. It is not an exactly-once storage implementation. If Redis accepts an append but the durable
 operation is interrupted before its local state commits, retrying can append the same messages
 again. A stable session id does not prevent that. A production provider needs its own idempotency
-policy for external writes.
+policy for external writes, such as upserts keyed by deterministic message IDs derived from
+application-owned identifiers. The durable correlation ID is not available to the provider and changes
+on every call, so it cannot serve as that key. See
+[At-least-once agent turns](../../../docs/features/durable-agents/durable-state-architecture.md#at-least-once-agent-turns).
 
 Each read or append creates and closes its own async Redis client on the event loop
 running that operation. The provider keeps no connection pool between calls, so neither
