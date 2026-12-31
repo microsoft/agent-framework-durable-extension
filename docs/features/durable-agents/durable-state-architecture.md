@@ -80,7 +80,7 @@ sequenceDiagram
     E-->>C: AgentResponse
 ```
 
-The operation begins by resolving the correlation before constructing or invoking the agent. A new request operates on a clone so cancellation, model failure, provider failure, validation failure, or serialization failure leaves the hydrated entity state unchanged.
+The operation begins by resolving the correlation before constructing or invoking the agent. In .NET, a new request operates on a clone so cancellation, model failure, provider failure, validation failure, or serialization failure leaves the hydrated entity state unchanged.
 
 After the outer agent response completes, `AgentEntity` re-evaluates history ownership because a model service can establish a conversation ID during the call. It then finalizes only the transcript owned by the entity, serializes the session without duplicating entity-owned in-memory history, seals the fixed binding, and calls `DurableAgentStateOutcomeResolver.AddSuccessfulResult`. The result and receipt are therefore part of the same working state as session continuation, binding, transcript, TTL, ingestion bookkeeping, and retention evidence.
 
@@ -157,7 +157,7 @@ Model-context compaction is not pressure retention. `CompactionProvider` may red
 
 ## Failure boundary
 
-Only a successful outer entity operation publishes a new terminal result. The following failures leave the prior entity state authoritative and the request retryable unless a separately committed terminal contract says otherwise:
+Only a successful outer entity operation publishes a new terminal result. In .NET, by default, the following failures leave the prior entity state authoritative and the request retryable unless a separately committed terminal contract says otherwise:
 
 - Cancellation or incomplete response-stream consumption.
 - Model, tool, provider, or session serialization failure.
@@ -165,11 +165,13 @@ Only a successful outer entity operation publishes a new terminal result. The fo
 - State validation, serialization, or protected-capacity failure.
 - Backend failure before the Durable Entity operation commits.
 
+Python differs for ordinary exceptions during the agent run, including model, tool, and provider failures. It commits a failed result for that correlation, so a retry with the same correlation returns the saved error. In both runtimes, a failed entity commit leaves the prior entity state unchanged.
+
 An external service or provider may have observed a call even when the entity commit fails. Schema 2 prevents a committed completion from being forgotten; it cannot make external side effects atomic with the entity store.
 
 ## At-least-once agent turns
 
-An agent turn has the same at-least-once execution contract as a Durable Task activity. Only the Durable Entity state commit is transactional. The history load, model call, tool calls, and external history-provider writes all happen before that commit. If any of them fails, or the commit itself fails, the remote effects remain. A failed commit leaves the entity state unchanged. How an ordinary failure before the commit is recorded differs by runtime, as described below. The turn can then run again when the operation is redelivered or the caller retries. The framework does not provide exactly-once execution and does not roll back model calls, tool effects, or external history writes.
+An agent turn has the same at-least-once execution contract as a Durable Task activity. Only the Durable Entity state commit is transactional. The history load, model call, tool calls, and external history-provider writes all happen before that commit. If any of them fails, or the commit itself fails, the remote effects remain. A failed commit leaves the entity state unchanged. How an ordinary failure before the commit is recorded differs by runtime, as described below. A redelivery that finds no committed result, or a new call with a new correlation ID, runs the turn again. The framework does not provide exactly-once execution and does not roll back model calls, tool effects, or external history writes.
 
 Correlation ID duplicate detection protects a turn only after its completion record has committed. Before that point, a redelivered request finds no receipt, is treated as pending, and runs the model and tools again.
 
