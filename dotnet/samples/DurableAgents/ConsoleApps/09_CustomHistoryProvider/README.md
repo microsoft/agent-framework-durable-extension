@@ -40,6 +40,11 @@ claim-check, or payload-offload adapter. Production stores need their own concur
 indexing, retry, item-size, retention, transaction, and eviction design, and must serialize every
 content type and message property the application uses.
 
+A failed store or entity commit can make the same turn run again, so a production provider should
+write duplicate-safe records keyed by deterministic message IDs derived from application-owned
+identifiers. The durable correlation ID is not available to the provider and changes on every call.
+See [At-least-once agent turns](../../../../../docs/features/durable-agents/durable-state-architecture.md#at-least-once-agent-turns).
+
 This is a sample storage provider, not a production design.
 
 ## Environment Setup

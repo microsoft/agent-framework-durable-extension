@@ -497,6 +497,21 @@ At or after a delivery deadline, lookup reports completion with its retained out
 physical cleanup. It never returns the expired payload, reports pending work, reruns the request or
 reconstructs an original from compacted or external history. Shared v2 has no `unknown` outcome.
 
+Agent turns have the same at-least-once contract as Durable Task activities. A completion receipt
+protects a correlation only after it commits. An ordinary exception during the agent run, including a
+history-provider load or store failure, is committed as a failed result for that correlation, but
+model, tool and external history effects that happened before it remain. Recovering requires a new
+`run()` call, which generates a new correlation ID, so the turn runs again. A failed entity-state
+write also leaves the correlation pending and leads to a rerun. Tools and history providers cannot
+read the correlation ID. Use an application-owned business key, such as an order key, that stays the
+same across attempts, and enforce it atomically at the receiving service.
+
+`DurableAIAgentClient` stops polling after `max_poll_retries` attempts (30 at 1 second by default)
+and returns a `response_timeout` error response. That is an unknown outcome, not a failed turn: the
+turn might still complete or might already have caused side effects. Check by the business key before
+retrying. See
+[At-least-once agent turns](../../../docs/features/durable-agents/durable-state-architecture.md#at-least-once-agent-turns).
+
 ### Retention Metrics
 
 The `agent_framework.durabletask` meter emits `durable.retention.*` metrics for evaluations,

@@ -39,8 +39,10 @@ For a comprehensive tour of all the functionality, concepts, and APIs, check out
 
 ## Durable completion and delivery
 
-An invocation correlation ID is an idempotency key, not a transcript position. Do not reuse it for
-different work. Legacy state resolves terminal responses and errors from the retained transcript.
+An invocation correlation ID is the entity's duplicate-detection key, not a transcript position. Do not reuse it for
+different work. The agent APIs generate a new correlation ID for every call (`RunRequest.CorrelationId` is
+internal), and tools and history providers cannot read it, so it is not an idempotency key for tool or
+external history side effects. Legacy state resolves terminal responses and errors from the retained transcript.
 Schema 2.0 resolves only the result mailbox and permanent completion receipts: pruning the transcript
 does not make a completed correlation runnable again. A recorded completion with an expired or removed
 payload is **completed but result unavailable**, not pending and not a new invocation.
@@ -76,6 +78,15 @@ binding, and other local state. Publishing that copy participates in the Durable
 Appending transcript text alone is not delivery acknowledgement. External history-provider writes and
 tool effects are **not** part of this entity-local transaction; tool implementations still need their
 own idempotency guarantees.
+
+Agent turns therefore have the same at-least-once contract as Durable Task activities. Duplicate
+detection by correlation ID protects a turn only after its completion record commits. If the model,
+a tool, a history provider, or the entity commit fails before then, the remote effects remain and the
+turn can run again. Use an application-owned business key, such as an order key, that stays the same
+across attempts, and enforce it atomically at the receiving service. A client waiting outside an
+orchestration polls until its cancellation token is cancelled, including after a failure that committed
+nothing. Treat that timeout as an unknown outcome and check by the business key before retrying. See
+[At-least-once agent turns](../../../docs/features/durable-agents/durable-state-architecture.md#at-least-once-agent-turns).
 
 Only a successfully committed outer invocation creates a new success receipt. Validation failures,
 cancellation, ordinary model/provider errors, serialization/capacity failures, and failed entity commits
