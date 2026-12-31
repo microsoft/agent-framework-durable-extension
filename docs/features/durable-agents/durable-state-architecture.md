@@ -169,7 +169,7 @@ An external service or provider may have observed a call even when the entity co
 
 ## At-least-once agent turns
 
-An agent turn has the same at-least-once execution contract as a Durable Task activity. Only the Durable Entity state commit is transactional. The history load, model call, tool calls, and external history-provider writes all happen before that commit. If any of them fails, or the commit itself fails, the entity state is not updated but the remote effects remain. The turn can then run again when the operation is redelivered or the caller retries. The framework does not provide exactly-once execution and does not roll back model calls, tool effects, or external history writes.
+An agent turn has the same at-least-once execution contract as a Durable Task activity. Only the Durable Entity state commit is transactional. The history load, model call, tool calls, and external history-provider writes all happen before that commit. If any of them fails, or the commit itself fails, the remote effects remain. A failed commit leaves the entity state unchanged. How an ordinary failure before the commit is recorded differs by runtime, as described below. The turn can then run again when the operation is redelivered or the caller retries. The framework does not provide exactly-once execution and does not roll back model calls, tool effects, or external history writes.
 
 Correlation ID duplicate detection protects a turn only after its completion record has committed. Before that point, a redelivered request finds no receipt, is treated as pending, and runs the model and tools again.
 
